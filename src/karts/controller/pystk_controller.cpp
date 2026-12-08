@@ -6,6 +6,7 @@
 
 PySTKController::PySTKController(AbstractKart *kart, const int local_player_id) : Controller(kart) 
 {
+    m_has_started = false;
     m_player = StateManager::get()->getActivePlayer(local_player_id);
     if(m_player) 
     {
@@ -38,5 +39,5 @@ void PySTKController::update(int ticks)
 
 void PySTKController::reset()
 {
-
+    m_has_started = false;
 }
