@@ -94,6 +94,8 @@ public:
                                            PowerupManager::PowerupType type);
     // ------------------------------------------------------------------------
     std::vector<Vec3> getBasketballPositions();
+    const std::map<std::string, std::shared_ptr<Flyable> >& getActiveProjectiles() const
+        { return m_active_projectiles; }
     // ------------------------------------------------------------------------
     void addByUID(const std::string& uid, std::shared_ptr<Flyable> f)
                                              { m_active_projectiles[uid] = f; }

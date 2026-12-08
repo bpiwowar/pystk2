@@ -12,16 +12,18 @@
 #include "karts/controller/local_player_controller.hpp"
 #include "karts/kart_properties.hpp"
 #include "items/attachment.hpp"
+#include "items/flyable.hpp"
 #include "items/item.hpp"
 #include "items/item_manager.hpp"
 #include "items/powerup.hpp"
 #include "items/powerup_manager.hpp"
-#include "items/powerup_manager.hpp"
+#include "items/projectile_manager.hpp"
 #include "modes/world.hpp"
 #include "modes/linear_world.hpp"
 #include "modes/soccer_world.hpp"
 #include "modes/free_for_all.hpp"
 #include "modes/three_strikes_battle.hpp"
+#include "physics/triangle_mesh.hpp"
 #include "tracks/drive_graph.hpp"
 #include "tracks/drive_node.hpp"
 #include "tracks/check_goal.hpp"
@@ -61,6 +63,10 @@ struct PyWorldState;
 void pickle(std::ostream & s, const PyWorldState & o);
 void unpickle(std::istream & s, PyWorldState * o);
 // End AUTO Generated
+
+struct PyProjectile;
+void pickle(std::ostream &s, const PyProjectile &p);
+void unpickle(std::istream &s, PyProjectile *p);
 
 // Declared before add_pickle is instantiated, so that these overloads are
 // selected rather than the no-op templates of pickle.hpp.
@@ -433,6 +439,47 @@ struct PyItem {
 		}
 	}
 };
+struct PyProjectile {
+	uint64_t id = 0;
+	int owner_id = -1;
+	PyPowerup::Type type = PyPowerup::NOTHING;
+	py::array_t<float> location = py_tensor(3), velocity = py_tensor(3);
+	std::vector<uint8_t> line_of_sight;
+
+	PyProjectile() = default;
+	PyProjectile(const std::string &uid, const Flyable &shot, const World &world, bool check_sight) {
+		// STK keys a shot by type, firing kart and simulation tick (six bytes).
+		for (unsigned char byte : uid)
+			id = (id << 8) | byte;
+		owner_id = shot.getOwner()->getWorldKartId();
+		type = static_cast<PyPowerup::Type>(shot.getType());
+		setVector(location, shot.getXYZ());
+		setVector(velocity, shot.getWorldVelocity());
+
+		if (check_sight) {
+			const TriangleMesh &mesh = Track::getCurrentTrack()->getTriangleMesh();
+			for (const auto &kart : world.getKarts()) {
+				Vec3 hit;
+				const Material *material;
+				const bool blocked = mesh.castRay(kart->getXYZ(), shot.getXYZ(), &hit, &material);
+				line_of_sight.push_back(!blocked);
+			}
+		}
+	}
+
+	static void define(py::object m) {
+		py::class_<PyProjectile, std::shared_ptr<PyProjectile>> c(m, "Projectile");
+		c.def_readonly("id", &PyProjectile::id, "Stable shot ID within this race")
+		 .def_readonly("owner_id", &PyProjectile::owner_id, "Firing kart's Kart.id")
+		 .def_readonly("type", &PyProjectile::type, "Powerup.Type of the projectile")
+		 .def_readonly("location", &PyProjectile::location, "World position (metres)")
+		 .def_readonly("velocity", &PyProjectile::velocity, "World velocity (m/s)")
+		 .def_readonly("line_of_sight", &PyProjectile::line_of_sight,
+					   "One flag per world kart when requested, otherwise empty");
+		add_pickle(c);
+	}
+};
+
 struct PySoccerBall {
 	int id = 0;
 	py::array_t<float> location = py_tensor(3);
@@ -643,6 +690,7 @@ struct PyWorldState {
 	std::vector<std::shared_ptr<PyPlayer> > players;
 	std::vector<std::shared_ptr<PyKart> > karts;
 	std::vector<std::shared_ptr<PyItem> > items;
+	std::vector<std::shared_ptr<PyProjectile>> projectiles;
 	float time = 0;
 	int aux_ticks = 0;
 	std::shared_ptr<PySoccer> soccer;
@@ -674,12 +722,14 @@ struct PyWorldState {
 		  R(players, "State of active players")
 		  R(karts, "State of karts")
 		  R(items, "State of items")
+		  R(projectiles, "Active moving projectiles")
 		  R(time, "Game time")
 		  R(aux_ticks, "Ticks since ready")
 		  R(soccer, "Soccer match info")
 		  R(ffa, "Free for all match info")
 #undef R
-		 .def("update", &PyWorldState::update, "Update this object with the current world state")
+		 .def("update", &PyWorldState::update, py::arg("projectile_line_of_sight") = false,
+		      "Update world state and optionally test projectile sightlines against the track mesh")
 		 .def("__repr__", [](const PyWorldState &k) { return "<WorldState #karts="+std::to_string(k.karts.size())+">"; })
 		 .def_static("set_kart_location", &PyWorldState::set_kart_location, py::arg("kart_id"), py::arg("position"), py::arg("rotation")=PyQuaternion{0,0,0,1}, py::arg("speed")=0, "Move a kart to a specific location.");
 		// TODO: Add pickling and make sure players are updated
@@ -690,7 +740,7 @@ struct PyWorldState {
 			if (k->player_id >= 0)
 				players[k->player_id]->kart = k;
 	}
-	void update() {
+	void update(bool projectile_line_of_sight = false) {
 		World * w = World::getWorld();
 		LinearWorld * lw = dynamic_cast<LinearWorld*>(w);
 		SoccerWorld * sw = dynamic_cast<SoccerWorld*>(w);
@@ -740,6 +790,17 @@ struct PyWorldState {
 				if (!ffa)
 					ffa = std::make_shared<PyFFA>();
 				ffa->update(fw);
+			}
+		}
+
+		projectiles.clear();
+		const auto *manager = ProjectileManager::get();
+		if (w && manager) {
+			for (const auto &entry : manager->getActiveProjectiles()) {
+				const Flyable &shot = *entry.second;
+				if (shot.isInFlight())
+					projectiles.push_back(std::make_shared<PyProjectile>(
+						entry.first, shot, *w, projectile_line_of_sight));
 			}
 		}
 
@@ -940,10 +1001,33 @@ void unpickle(std::istream & s, PyWorldState * o) {
 }
 // End AUTO Generated //
 
+void pickle(std::ostream &s, const PyProjectile &p) {
+    if (p.location.size() != 3 || p.velocity.size() != 3)
+        throw py::value_error("Expected three projectile coordinates per vector");
+    pickle(s, p.id);
+    pickle(s, p.owner_id);
+    pickle(s, p.type);
+    s.write(reinterpret_cast<const char*>(p.location.data()), 3 * sizeof(float));
+    s.write(reinterpret_cast<const char*>(p.velocity.data()), 3 * sizeof(float));
+    pickle(s, p.line_of_sight);
+}
+void unpickle(std::istream &s, PyProjectile *p) {
+    unpickle(s, &p->id);
+    unpickle(s, &p->owner_id);
+    unpickle(s, &p->type);
+    s.read(reinterpret_cast<char*>(p->location.mutable_data()), 3 * sizeof(float));
+    s.read(reinterpret_cast<char*>(p->velocity.mutable_data()), 3 * sizeof(float));
+    uint32_t count = 0;
+    unpickle(s, &count);
+    if (!s || count > s.rdbuf()->in_avail())
+        throw py::value_error("Incomplete projectile state");
+    p->line_of_sight.resize(count);
+    if (count) s.read(reinterpret_cast<char*>(p->line_of_sight.data()), count);
+}
+
 // Keep the per-item records in WorldState at their original width. New readers
 // load old snapshots, and old readers can ignore the trailing availability data.
-// The trailing data has no version marker: a second extra field will need one
-// (or a fixed order) to be told apart from this one.
+// World snapshots store item availability first and optional projectiles after it.
 void pickle_extra(std::ostream &s, const PyItem &item) {
     pickle(s, item.available);
 }
@@ -953,10 +1037,23 @@ void unpickle_extra(std::istream &s, PyItem *item) {
 void pickle_extra(std::ostream &s, const PyWorldState &world) {
     for (const auto &item : world.items)
         if (item) pickle_extra(s, *item);
+    if (!world.projectiles.empty()) {
+        pickle(s, static_cast<uint32_t>(world.projectiles.size()));
+        for (const auto &p : world.projectiles) pickle(s, *p);
+    }
 }
 void unpickle_extra(std::istream &s, PyWorldState *world) {
     for (const auto &item : world->items)
         if (item) unpickle_extra(s, item.get());
+    if (!s || s.rdbuf()->in_avail() == 0) return;
+    uint32_t count = 0;
+    unpickle(s, &count);
+    if (!s) throw py::value_error("Incomplete projectile count");
+    for (uint32_t i = 0; i < count; ++i) {
+        auto p = std::make_shared<PyProjectile>();
+        unpickle(s, p.get());
+        world->projectiles.push_back(p);
+    }
 }
 
 void defineState(py::object m) {
@@ -964,6 +1061,7 @@ void defineState(py::object m) {
 	PyPowerup::define(m);
 	PyKart::define(m);
 	PyItem::define(m);
+	PyProjectile::define(m);
 	PyCamera::define(m);
 	PyPlayer::define(m);
 	PySoccerBall::define(m);

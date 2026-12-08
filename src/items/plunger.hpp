@@ -53,6 +53,8 @@ public:
                 ~Plunger();
     static  void init(const XMLNode &node, scene::IMesh* missile);
     virtual bool updateAndDelete(int ticks) OVERRIDE;
+    bool isInFlight() const OVERRIDE
+        { return Flyable::isInFlight() && !m_moved_to_infinity; }
     virtual void hitTrack () OVERRIDE;
     virtual bool hit      (AbstractKart *kart, PhysicalObject *obj=NULL)
         OVERRIDE;
