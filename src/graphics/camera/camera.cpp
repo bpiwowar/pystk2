@@ -132,7 +132,8 @@ Camera::Camera(CameraType type, int camera_index, AbstractKart* kart)
     if (RaceManager::get()->getNumLocalPlayers() > 1)
     {
         m_fov = DEGREE_TO_RAD * stk_config->m_camera_fov
-          [RaceManager::get()->getNumLocalPlayers() - 1];
+          [std::min(RaceManager::get()->getNumLocalPlayers(),
+                    MAX_PLAYER_COUNT) - 1];
     }
     else
     {

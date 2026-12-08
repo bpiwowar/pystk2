@@ -527,6 +527,10 @@ public:
     {
         return m_num_local_players;
     }   // getNumLocalPlayers
+#ifdef PYSTK_BUILD
+    // ----------------------------------------------------------------------------------------
+    void setNumLocalPlayers(unsigned int n) { m_num_local_players = n; }
+#endif
     
     // ----------------------------------------------------------------------------------------
     /** Returns true if the split screen display leaves an empty space that

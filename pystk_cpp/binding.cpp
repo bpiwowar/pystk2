@@ -237,7 +237,7 @@ PYBIND11_MODULE(pystk2, m, py::mod_gil_not_used()) {
         .def_readwrite("seed", &PySTKRaceConfig::seed, "Random seed")
         .def_readwrite("num_kart", &PySTKRaceConfig::num_kart, "Total number of karts, fill the race with num_kart - len(players) AI karts")
         .def_readwrite("step_size", &PySTKRaceConfig::step_size, "Game time between different step calls")
-        .def_readwrite("num_cameras", &PySTKRaceConfig::num_cameras, "Number of cameras to follow the first karts (0 for none)")
+        .def_readwrite("num_cameras", &PySTKRaceConfig::num_cameras, "Number of cameras to follow the first karts (0 for none, at most 8 when rendering)")
         .def_readwrite("overlay", &PySTKRaceConfig::overlay, "Render HUD overlay (position, lap, speed, timer, minimap) into captured images");
         add_pickle(cls);
     }

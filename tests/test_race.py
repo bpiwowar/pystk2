@@ -49,5 +49,20 @@ def test_ai_karts_move():
     assert (distances > 1).all()
 
 
+def test_many_players_without_rendering():
+    """The limit on the number of cameras only applies when rendering."""
+    config = pystk2.RaceConfig(track="lighthouse", num_kart=10)
+    while len(config.players) < 10:
+        config.players.append(pystk2.PlayerConfig())
+
+    race = pystk2.Race(config)
+    try:
+        race.start()
+        race.step([pystk2.Action(acceleration=1.0)] * 10)
+    finally:
+        race.stop()
+        del race
+
+
 def test_same_seed_is_reproducible():
     np.testing.assert_allclose(run_race(seed=42), run_race(seed=42))

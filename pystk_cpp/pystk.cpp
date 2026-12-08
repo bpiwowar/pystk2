@@ -277,12 +277,12 @@ PySTKRace::PySTKRace(const PySTKRaceConfig & config) {
     // Keep a copy of the environment so it is destroyed after us
     environment = PyGlobalEnvironment::instance();
     
-    running_kart = this;
-    
     resetObjectId();
     
+    // Might throw if the configuration is not valid
     setupConfig(config);
 
+    running_kart = this;
 }
 std::vector<std::string> PySTKRace::listTracks() {
     if (track_manager)
@@ -566,8 +566,23 @@ void PySTKRace::renderCameras(float dt) {
 
         // Render all views
         for(unsigned int i = 0; i < Camera::getNumCameras() && i < render_targets_.size(); i++) {
-            Camera::getCamera(i)->activate(false);
-            render_targets_[i]->render(Camera::getCamera(i)->getCameraSceneNode(), dt);
+            Camera *camera = Camera::getCamera(i);
+            auto *node = camera->getCameraSceneNode();
+            camera->activate(false);
+
+            // The camera is set up for its split-screen cell, but each view is
+            // a full image: use the single player aspect ratio and field of
+            // view (except for the end camera, which controls its own)
+            const float saved_aspect = node->getAspectRatio();
+            const float saved_fov = node->getFOV();
+            node->setAspectRatio((float)UserConfigParams::m_width / (float)UserConfigParams::m_height);
+            if (camera->getType() != Camera::CM_TYPE_END)
+                node->setFOV(DEGREE_TO_RAD * UserConfigParams::m_camera_fov);
+
+            render_targets_[i]->render(node, dt);
+
+            node->setAspectRatio(saved_aspect);
+            node->setFOV(saved_fov);
         }
 
         if (renderer) renderer->setRTT(saved_rtts);
@@ -581,6 +596,14 @@ void PySTKRace::renderCameras(float dt) {
                 if (!PyGlobalEnvironment::graphics_config().display) {
                     rg->update(dt);
                 }
+
+                // Use the single player HUD layout: with the split-screen one,
+                // the empty cell (if any) would be blanked in each image
+                auto race_manager = RaceManager::get();
+                const unsigned int saved_local_players = race_manager->getNumLocalPlayers();
+                race_manager->setNumLocalPlayers(1);
+                rg->calculateMinimapSize();
+                rg->swapIconsPosition();
 
                 for(unsigned int i = 0; i < Camera::getNumCameras() && i < render_targets_.size(); i++) {
                     Camera *camera = Camera::getCamera(i);
@@ -617,6 +640,11 @@ void PySTKRace::renderCameras(float dt) {
                     // Unbind FBO back to default
                     glBindFramebuffer(GL_FRAMEBUFFER, irr_driver->getDefaultFramebuffer());
                 }
+
+                // Restore the split-screen layout
+                race_manager->setNumLocalPlayers(saved_local_players);
+                rg->calculateMinimapSize();
+                rg->swapIconsPosition();
             }
         }
 
@@ -836,7 +864,12 @@ void PySTKRace::setupConfig(const PySTKRaceConfig & config) {
         }
     }
 
-    auto num_cameras = config.num_cameras > 0 ? config.num_cameras : playerCameras;
+    size_t num_cameras = config.num_cameras > 0 ? config.num_cameras : playerCameras;
+
+    // Rendering buffers are statically allocated for MAX_PLAYER_COUNT cameras
+    if (PyGlobalEnvironment::graphics_config().render && num_cameras > MAX_PLAYER_COUNT)
+        throw std::invalid_argument("Cannot render more than " + std::to_string(MAX_PLAYER_COUNT)
+            + " cameras (" + std::to_string(num_cameras) + " requested)");
 
     // Sets the total number of karts
     race_manager->setNumKarts(config.num_kart);

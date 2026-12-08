@@ -229,6 +229,9 @@ protected:
     /** previous position of icons */
     std::vector< core::vector2d<s32> > m_previous_icons_position;
 
+    /** PySTK: same, for the other HUD layout (split-screen window or views). */
+    std::vector< core::vector2d<s32> > m_other_icons_position;
+
     /** This vector is passed to world to be filled with the current
      *  race data information. */
     std::vector<KartIconDisplayInfo> m_kart_display_infos;
@@ -256,6 +259,13 @@ public:
     virtual const core::dimension2du
                   getMiniMapSize() const = 0;
     virtual void calculateMinimapSize() {};
+    // ------------------------------------------------------------------------
+    /** PySTK: the icon animation depends on the HUD layout, so that its state
+     *  must be swapped when switching between the window and the views. */
+    void swapIconsPosition()
+    {
+        m_previous_icons_position.swap(m_other_icons_position);
+    }
     // ------------------------------------------------------------------------
     virtual void clearAllMessages() { m_messages.clear(); }
 
