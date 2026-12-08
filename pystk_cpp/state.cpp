@@ -62,6 +62,13 @@ void pickle(std::ostream & s, const PyWorldState & o);
 void unpickle(std::istream & s, PyWorldState * o);
 // End AUTO Generated
 
+// Declared before add_pickle is instantiated, so that these overloads are
+// selected rather than the no-op templates of pickle.hpp.
+void pickle_extra(std::ostream & s, const PyItem & o);
+void unpickle_extra(std::istream & s, PyItem * o);
+void pickle_extra(std::ostream & s, const PyWorldState & o);
+void unpickle_extra(std::istream & s, PyWorldState * o);
+
 typedef std::array<float, 3> PyVec3;
 typedef std::array<float, 4> PyQuaternion;
 
@@ -404,12 +411,13 @@ struct PyItem {
 		  .def_property_readonly("available", [](const PyItem &item) -> py::object {
 			if (item.available < 0) return py::none();
 			return py::bool_(item.available != 0);
-		  }, "True when the respawn cooldown has expired (None in older snapshots)")
+		  }, "True when the item can be collected, False while it respawns after being collected; applies to all item types (None in snapshots pickled before this field existed)")
 #undef R
 		 .def("__repr__", [E](const PyItem &i) { 
 			auto loc = i.location.unchecked<1>();
 			return "<Item id=" + std::to_string(i.id)+" location=(" + std::to_string(loc[0])+","+std::to_string(loc[1])+","+std::to_string(loc[2])
-		 +") size="+std::to_string(i.size)+" type="+std::string(py::repr(E(i.type)))+">"; });
+		 +") size="+std::to_string(i.size)+" type="+std::string(py::repr(E(i.type)))
+		 +" available="+(i.available < 0 ? "None" : i.available ? "True" : "False")+">"; });
 		add_pickle(c);
 	}
 	PyItem(const Item * i = nullptr) {
@@ -934,6 +942,8 @@ void unpickle(std::istream & s, PyWorldState * o) {
 
 // Keep the per-item records in WorldState at their original width. New readers
 // load old snapshots, and old readers can ignore the trailing availability data.
+// The trailing data has no version marker: a second extra field will need one
+// (or a fixed order) to be told apart from this one.
 void pickle_extra(std::ostream &s, const PyItem &item) {
     pickle(s, item.available);
 }
