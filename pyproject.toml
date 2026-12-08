@@ -10,15 +10,16 @@ readme = "README.md"
 authors = [
   { name = "Benjamin Piwowarski", email = "benjamin@piwowarski.fr" },
 ]
-requires-python = ">=3.8"
+requires-python = ">=3.11"
 classifiers = [
   "Development Status :: 4 - Beta",
   "License :: OSI Approved :: MIT License",
   "Programming Language :: Python :: 3 :: Only",
-  "Programming Language :: Python :: 3.8",
-  "Programming Language :: Python :: 3.9",
-  "Programming Language :: Python :: 3.10",
   "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3.15",
 ]
 
 dependencies = [
@@ -36,6 +37,10 @@ documentation = "https://pystk2.readthedocs.io/"
 [tool.scikit-build]
 cmake.args = ["-DBUILD_RECORDER=0", "-DCHECK_ASSETS=off", "-DUSE_WIIUSE=off", "-DUSE_CRYPTO_OPENSSL=off", "-DUSE_SQLITE3=off"]
 metadata.version.provider = "scikit_build_core.metadata.setuptools_scm"
+
+[tool.cibuildwheel.windows]
+# The default (delvewheel, since cibuildwheel 4) does not find our dependencies
+repair-wheel-command = ""
 
 [tool.setuptools_scm]
 version_scheme = "no-guess-dev"
