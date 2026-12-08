@@ -1,0 +1,100 @@
+# Fast Linux build (using ccache) + headless tests
+#
+# Runs on every push to master. For pull requests, it runs on request only: add
+# the `run-ci` label (or start the workflow manually on a branch).
+name: Tests
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    types: [labeled, synchronize]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new commit stops the run in progress
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux
+    if: >-
+      github.event_name != 'pull_request'
+      || contains(github.event.pull_request.labels.*.name, 'run-ci')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 500M
+      CCACHE_COMPILERCHECK: content
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+      CMAKE_GENERATOR: Ninja
+      # Fixed build directory (the default is random): paths are part of ccache keys
+      SKBUILD_BUILD_DIR: build/ci
+      # Shallow clone: no tags to compute the version from
+      SETUPTOOLS_SCM_PRETEND_VERSION: 0.0.0
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: true
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential ccache cmake ninja-build pkg-config \
+            libbluetooth-dev libcurl4-openssl-dev libenet-dev libfreetype-dev \
+            libharfbuzz-dev libjpeg-dev libmbedtls-dev libogg-dev libopenal-dev \
+            libpng-dev libsdl2-dev libshaderc-dev libssl-dev libvorbis-dev \
+            zlib1g-dev
+
+      # Caches are immutable: save a new one for each run, restore the latest
+      - name: Restore compilation cache
+        uses: actions/cache/restore@v5
+        with:
+          path: .ccache
+          key: ccache-tests-linux-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-tests-linux-
+
+      - name: Build and install
+        run: |
+          ccache --zero-stats
+          pip install -v . pytest
+
+      # Also after a failed or cancelled build, so that the next one resumes from it
+      - name: Compilation cache statistics
+        if: always()
+        run: ccache --show-stats
+
+      - name: Save compilation cache
+        if: always()
+        uses: actions/cache/save@v5
+        with:
+          path: .ccache
+          key: ccache-tests-linux-${{ github.run_id }}-${{ github.run_attempt }}
+
+      # Must match the asset version in pystk_cpp/binding.cpp
+      - name: Cache game assets
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/PySuperTuxKart2
+          key: stk-assets-1.5
+
+      # One process per file, since the engine can only be initialized once
+      - name: Test
+        timeout-minutes: 15
+        run: |
+          status=0
+          for file in tests/test_*.py; do
+            pytest -v "$file" || status=1
+          done
+          exit $status
