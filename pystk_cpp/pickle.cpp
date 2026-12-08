@@ -105,3 +105,9 @@ void unpickle(std::istream & s, PySTKAction * o) {
     unpickle(s, &o->rescue);
     unpickle(s, &o->fire);
 }
+void pickle_extra(std::ostream & s, const PySTKAction & o) {
+    pickle(s, o.look_back);
+}
+void unpickle_extra(std::istream & s, PySTKAction * o) {
+    unpickle(s, &o->look_back);
+}

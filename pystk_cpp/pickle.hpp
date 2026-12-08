@@ -99,3 +99,5 @@ void unpickle(std::istream & s, PySTKRaceConfig * o);
 struct PySTKAction;
 void pickle(std::ostream & s, const PySTKAction & o);
 void unpickle(std::istream & s, PySTKAction * o);
+void pickle_extra(std::ostream & s, const PySTKAction & o);
+void unpickle_extra(std::istream & s, PySTKAction * o);
