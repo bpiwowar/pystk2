@@ -47,14 +47,14 @@ jobs:
         with:
           python-version: "3.12"
 
+      # Packages missing from the runner image (restored from a cache). Sound, Wiimote
+      # and system ENet are not part of the build, so their libraries are not needed.
       - name: Install dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential ccache cmake ninja-build pkg-config \
-            libbluetooth-dev libcurl4-openssl-dev libenet-dev libfreetype-dev \
-            libharfbuzz-dev libjpeg-dev libmbedtls-dev libogg-dev libopenal-dev \
-            libpng-dev libsdl2-dev libshaderc-dev libssl-dev libvorbis-dev \
+        uses: awalsh128/cache-apt-pkgs-action@acb598e5ddbc6f68a970c5da0688d2f3a9f04d05 # v1.6.0
+        with:
+          packages: >-
+            ccache ninja-build libcurl4-openssl-dev libfreetype-dev libharfbuzz-dev
+            libjpeg-dev libmbedtls-dev libpng-dev libsdl2-dev libshaderc-dev
             zlib1g-dev
 
       # Caches are immutable: save a new one for each run, restore the latest
