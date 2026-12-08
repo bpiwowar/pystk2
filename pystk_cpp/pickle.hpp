@@ -57,12 +57,18 @@ template<std::size_t I=0, typename... T> inline typename std::enable_if<I < size
 }
 void unpickle(std::istream & s, std::string * o);
 
+// Optional trailing fields belong to the top-level object. Keep the original
+// layout of objects embedded in older snapshots.
+template<typename T> void pickle_extra(std::ostream &, const T &) {}
+template<typename T> void unpickle_extra(std::istream &, T *) {}
+
 template<typename T>
 void add_pickle(pybind11::class_<T, std::shared_ptr<T> > & c) {
 	c.def(pybind11::pickle(
 		[](const T & o){
 			std::ostringstream s;
 			pickle(s, o);
+			pickle_extra(s, o);
 			std::string data = s.str();
 			return pybind11::make_tuple(pybind11::handle(PyBytes_FromStringAndSize(&data[0], data.size())));
 		},[](pybind11::tuple state){
@@ -73,6 +79,10 @@ void add_pickle(pybind11::class_<T, std::shared_ptr<T> > & c) {
 			auto r = std::make_shared<T>();
 			std::istringstream s(std::string(PyBytes_AsString(state[0].ptr()), PyBytes_Size(state[0].ptr())));
 			unpickle(s, r.get());
+			if (s.peek() != std::char_traits<char>::eof()) {
+				unpickle_extra(s, r.get());
+				if (!s) throw pybind11::value_error("Incomplete pickle state");
+			}
 			return r;
 		}));
 }

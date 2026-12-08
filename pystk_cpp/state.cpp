@@ -381,6 +381,8 @@ struct PyItem {
 		NUM_ITEM
 	};
 	Type type = BONUS_BOX;
+	// Older pickles have no availability field.
+	int8_t available = -1;
 	static bool isValid(const Item * i) {
 		if (!i) return false;
 		return 0 <= i->getType() && (int)i->getType() < NUM_ITEM;
@@ -399,6 +401,10 @@ struct PyItem {
 		  R(location, "3D world location of the item")
 		  R(size, "Size of the object")
 		  R(type, "Item type")
+		  .def_property_readonly("available", [](const PyItem &item) -> py::object {
+			if (item.available < 0) return py::none();
+			return py::bool_(item.available != 0);
+		  }, "True when the respawn cooldown has expired (None in older snapshots)")
 #undef R
 		 .def("__repr__", [E](const PyItem &i) { 
 			auto loc = i.location.unchecked<1>();
@@ -415,6 +421,7 @@ struct PyItem {
 			setVector(location, i->getXYZ());
 			size = i->getAvoidancePoint(0) ? (i->getXYZ() - *i->getAvoidancePoint(0)).length() : 1.1;
 			type = (Type)(int)i->getType();
+			available = i->isAvailable();
 		}
 	}
 };
@@ -925,7 +932,22 @@ void unpickle(std::istream & s, PyWorldState * o) {
 }
 // End AUTO Generated //
 
-
+// Keep the per-item records in WorldState at their original width. New readers
+// load old snapshots, and old readers can ignore the trailing availability data.
+void pickle_extra(std::ostream &s, const PyItem &item) {
+    pickle(s, item.available);
+}
+void unpickle_extra(std::istream &s, PyItem *item) {
+    unpickle(s, &item->available);
+}
+void pickle_extra(std::ostream &s, const PyWorldState &world) {
+    for (const auto &item : world.items)
+        if (item) pickle_extra(s, *item);
+}
+void unpickle_extra(std::istream &s, PyWorldState *world) {
+    for (const auto &item : world->items)
+        if (item) unpickle_extra(s, item.get());
+}
 
 void defineState(py::object m) {
 	PyAttachment::define(m);
