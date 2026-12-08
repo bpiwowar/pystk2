@@ -250,6 +250,7 @@ void PySTKRenderTarget::fetch(std::shared_ptr<PySTKRenderData> data) {
 void PySTKAction::set(KartControl * control) const {
     control->setAccel(acceleration);
     control->setBrake(brake);
+    control->setLookBack(look_back);
     control->setFire(fire);
     control->setNitro(nitro);
     control->setRescue(rescue);
@@ -259,6 +260,7 @@ void PySTKAction::set(KartControl * control) const {
 void PySTKAction::get(const KartControl * control) {
     acceleration = control->getAccel();
     brake = control->getBrake();
+    look_back = control->getLookBack();
     fire = control->getFire();
     nitro = control->getNitro();
     rescue = control->getRescue();

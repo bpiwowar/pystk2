@@ -82,6 +82,7 @@ struct PySTKAction {
 	bool drift = false;
 	bool rescue = false;
 	bool fire = false;
+	bool look_back = false;
 	void set(KartControl * control) const;
 	void get(const KartControl * control);
 };

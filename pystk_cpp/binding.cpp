@@ -257,7 +257,10 @@ PYBIND11_MODULE(pystk2, m, py::mod_gil_not_used()) {
     {
         py::class_<PySTKAction, std::shared_ptr<PySTKAction> > cls(m, "Action", "SuperTuxKart action");
         cls
-        .def(py::init<float,float,bool,bool,bool,bool,bool>(), py::arg("steer") = 0, py::arg("acceleration") = 0, py::arg("brake") = false, py::arg("nitro") = false, py::arg("drift") = false, py::arg("rescue") = false, py::arg("fire") = false)
+        .def(py::init<float,float,bool,bool,bool,bool,bool,bool>(), py::arg("steer") = 0,
+             py::arg("acceleration") = 0, py::arg("brake") = false, py::arg("nitro") = false,
+             py::arg("drift") = false, py::arg("rescue") = false, py::arg("fire") = false,
+             py::arg("look_back") = false)
         
         .def_readwrite("steer", &PySTKAction::steering_angle, "Steering angle, normalize to -1..1")
         .def_readwrite("acceleration", &PySTKAction::acceleration, "Acceleration, normalize to 0..1")
@@ -266,7 +269,8 @@ PYBIND11_MODULE(pystk2, m, py::mod_gil_not_used()) {
         .def_readwrite("drift", &PySTKAction::drift, "Drift while turning")
         .def_readwrite("rescue", &PySTKAction::rescue, "Call the rescue bird")
         .def_readwrite("fire", &PySTKAction::fire, "Fire the current pickup item")
-        .def("__str__", [](const PySTKAction & a) -> std::string { return ((std::stringstream&)(std::stringstream() << "<Action S:" << a.steering_angle << "  A:" << a.acceleration << "  b:" << (int) a.brake << "  n:" << (int) a.nitro << "  d:" << (int) a.drift << "  r:" << (int) a.rescue << "  f:" << (int) a.fire << " >")).str();});
+        .def_readwrite("look_back", &PySTKAction::look_back, "Hold while firing to use a directional item backwards")
+        .def("__str__", [](const PySTKAction & a) -> std::string { return ((std::stringstream&)(std::stringstream() << "<Action S:" << a.steering_angle << "  A:" << a.acceleration << "  b:" << (int) a.brake << "  n:" << (int) a.nitro << "  d:" << (int) a.drift << "  r:" << (int) a.rescue << "  f:" << (int) a.fire << "  lb:" << (int) a.look_back << " >")).str();});
         add_pickle(cls);
     }
     
