@@ -124,6 +124,7 @@ private:
      *  should lose it target, and has to reinitialise the control points
      *  for the interpolation. */
     Vec3         m_previous_xyz;
+    int          m_last_step_ticks = 0;
 
     /** To simplify code this stores the previous height above terrain
      *  used. */
@@ -211,6 +212,7 @@ private:
     void removePingSFX();
 
 public:
+    btVector3    getWorldVelocity() const OVERRIDE;
                  RubberBall  (AbstractKart* kart);
     virtual     ~RubberBall();
     static  void init(const XMLNode &node, scene::IMesh *rubberball);

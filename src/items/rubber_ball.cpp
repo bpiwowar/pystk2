@@ -111,6 +111,7 @@ void RubberBall::onFireFlyable()
     m_current_max_height = m_max_height;
     // Just init the previous coordinates with some value that's not getXYZ()
     m_previous_xyz       = m_owner->getXYZ();
+    m_last_step_ticks    = 0;
     m_previous_height    = 2.0f;  //
     // A negative value indicates that the timer is not active
     m_delete_ticks       = -1;
@@ -373,6 +374,7 @@ void RubberBall::init(const XMLNode &node, scene::IMesh *rubberball)
  */
 bool RubberBall::updateAndDelete(int ticks)
 {
+    m_last_step_ticks = ticks;
     LinearWorld *world = dynamic_cast<LinearWorld*>(World::getWorld());
     // FIXME: what does the rubber ball do in case of battle mode??
     if(!world) return true;
@@ -502,6 +504,14 @@ bool RubberBall::updateAndDelete(int ticks)
 
     return false;
 }   // updateAndDelete
+
+// ----------------------------------------------------------------------------
+btVector3 RubberBall::getWorldVelocity() const
+{
+    if (m_last_step_ticks == 0)
+        return btVector3(0, 0, 0);
+    return (getXYZ() - m_previous_xyz) / stk_config->ticks2Time(m_last_step_ticks);
+}
 
 // ----------------------------------------------------------------------------
 /** Moves the rubber ball in a straight line towards the target. This is used
@@ -922,6 +932,7 @@ void RubberBall::restoreState(BareNetworkString *buffer, int count)
     m_control_points[2] = buffer->getVec3();
     m_control_points[3] = buffer->getVec3();
     m_previous_xyz = buffer->getVec3();
+    m_last_step_ticks = 0;
     m_previous_height = buffer->getFloat();
     m_length_cp_1_2 = buffer->getFloat();
     m_length_cp_2_3 = buffer->getFloat();

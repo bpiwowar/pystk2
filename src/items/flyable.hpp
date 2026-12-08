@@ -196,6 +196,9 @@ public:
                               PowerupManager::PowerupType type);
     void                      updateGraphics(float dt) OVERRIDE;
     virtual bool              updateAndDelete(int ticks);
+    /** World velocity, including the current launch impulse. */
+    virtual btVector3 getWorldVelocity() const { return getBody()->getLinearVelocity(); }
+    virtual bool isInFlight() const { return m_has_server_state && !m_has_hit_something; }
     virtual void              setAnimation(AbstractKartAnimation *animation);
     virtual HitEffect*        getHitEffect() const;
     bool                      isOwnerImmunity(const AbstractKart *kart_hit) const;
