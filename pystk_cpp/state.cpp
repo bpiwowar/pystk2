@@ -66,6 +66,8 @@ void unpickle(std::istream & s, PyWorldState * o);
 // selected rather than the no-op templates of pickle.hpp.
 void pickle_extra(std::ostream & s, const PyItem & o);
 void unpickle_extra(std::istream & s, PyItem * o);
+void pickle_extra(std::ostream & s, const PyTrack & o);
+void unpickle_extra(std::istream & s, PyTrack * o);
 void pickle_extra(std::ostream & s, const PyWorldState & o);
 void unpickle_extra(std::istream & s, PyWorldState * o);
 
@@ -588,11 +590,20 @@ struct PyPlayer {
 };
 
 struct PyTrack {
+	static_assert(sizeof(bool) == 1, "Expected 1-byte bool for NumPy serialization");
+
 	float length = 0.f;
 	py::array_t<float> path_nodes = py::array_t<float>(py::array::ShapeContainer({0, 2, 3}));
 	py::array_t<float> path_width = py::array_t<float>(py::array::ShapeContainer({0, 1}));
 	py::array_t<float> path_distance = py::array_t<float>(py::array::ShapeContainer({0, 2}));
 	std::vector<std::vector<int>> successors;
+	std::vector<std::vector<int>> predecessors;
+	std::vector<std::vector<float>> successor_distances;
+	py::array_t<bool> path_ignored = py::array_t<bool>(py::array::ShapeContainer({0}));
+	py::array_t<bool> path_invisible = py::array_t<bool>(py::array::ShapeContainer({0}));
+	py::array_t<bool> path_ai_ignore = py::array_t<bool>(py::array::ShapeContainer({0}));
+	int start_node = -1;
+	bool is_reverse = false;
 	
 	static void define(py::object m) {
 		py::class_<PyTrack, std::shared_ptr<PyTrack> > c(m, "Track");
@@ -603,6 +614,13 @@ struct PyTrack {
 		  R(path_width, "Width of the path segment (float N)")
 		  R(path_distance, "Distance down the track of each line segment (float N x 2)")
 		  R(successors, "For each node, its successors (N lists)")
+		  R(predecessors, "For each node, its predecessors (N lists; index 0 is the main driveline)")
+		  R(successor_distances, "3D Euclidean distance from each node's lower center to each successor's lower center (aligned with successors)")
+		  R(path_ignored, "True if the quad is ignored for the current race direction (bool N)")
+		  R(path_invisible, "True if the quad is hidden from the minimap (bool N)")
+		  R(path_ai_ignore, "True if the quad is ignored by STK's built-in AI (bool N)")
+		  R(start_node, "Start node index of the lap (-1 if unavailable)")
+		  R(is_reverse, "True if the track is loaded in reverse mode")
 #undef R
 		 .def("update", &PyTrack::update) 
 		 .def("__repr__", [](const PyTrack &t) { return "<Track length="+std::to_string(t.length)+">"; })
@@ -613,21 +631,35 @@ struct PyTrack {
 	
 	void update() {
 		length = 0.f;
+		start_node = -1;
+		is_reverse = false;
 		successors.clear();
+		predecessors.clear();
+		successor_distances.clear();
 		const DriveGraph * g = DriveGraph::get();
 		if (!g) {
 			path_nodes = py::array_t<float>(py::array::ShapeContainer({0, 2, 3}));
 			path_width = py::array_t<float>(py::array::ShapeContainer({0, 1}));
 			path_distance = py::array_t<float>(py::array::ShapeContainer({0, 2}));
+			path_ignored = py::array_t<bool>(py::array::ShapeContainer({0}));
+			path_invisible = py::array_t<bool>(py::array::ShapeContainer({0}));
+			path_ai_ignore = py::array_t<bool>(py::array::ShapeContainer({0}));
 			return;
 		}
 
 		length = g->getLapLength();
+		is_reverse = g->isReverse();
 		const unsigned int num_nodes = g->getNumNodes();
+		start_node = num_nodes > 0 ? static_cast<int>(g->getStartNode()) : -1;
 		path_nodes = py::array_t<float>(py::array::ShapeContainer({num_nodes, 2, 3}));
 		path_width = py::array_t<float>(py::array::ShapeContainer({num_nodes, 1}));
 		path_distance = py::array_t<float>(py::array::ShapeContainer({num_nodes, 2}));
+		path_ignored = py::array_t<bool>(py::array::ShapeContainer({num_nodes}));
+		path_invisible = py::array_t<bool>(py::array::ShapeContainer({num_nodes}));
+		path_ai_ignore = py::array_t<bool>(py::array::ShapeContainer({num_nodes}));
 		successors.reserve(num_nodes);
+		predecessors.reserve(num_nodes);
+		successor_distances.reserve(num_nodes);
 		for (unsigned int i = 0; i < num_nodes; i++) {
 			DriveNode * node = g->getNode(i);
 			memcpy(path_nodes.mutable_data(i, 0), node->getLowerCenter().m_floats, 3 * sizeof(float));
@@ -635,13 +667,29 @@ struct PyTrack {
 			*path_width.mutable_data(i) = node->getPathWidth();
 			*path_distance.mutable_data(i, 0) = node->getDistanceFromStart();
 			*path_distance.mutable_data(i, 1) = node->getDistanceFromStart() + node->getNodeLength();
+			*path_ignored.mutable_data(i) = node->isIgnored();
+			*path_invisible.mutable_data(i) = node->isInvisible();
+			*path_ai_ignore.mutable_data(i) = node->letAIIgnore();
 
+			const unsigned int num_succ = node->getNumberOfSuccessors();
 			std::vector<int> node_successors;
-			node_successors.reserve(node->getNumberOfSuccessors());
-			for (unsigned int j = 0; j < node->getNumberOfSuccessors(); ++j) {
+			std::vector<float> node_succ_distances;
+			node_successors.reserve(num_succ);
+			node_succ_distances.reserve(num_succ);
+			for (unsigned int j = 0; j < num_succ; ++j) {
 				node_successors.push_back(node->getSuccessor(j));
+				node_succ_distances.push_back(node->getDistanceToSuccessor(j));
 			}
 			successors.push_back(std::move(node_successors));
+			successor_distances.push_back(std::move(node_succ_distances));
+
+			const unsigned int num_pred = node->getNumberOfPredecessors();
+			std::vector<int> node_predecessors;
+			node_predecessors.reserve(num_pred);
+			for (unsigned int j = 0; j < num_pred; ++j) {
+				node_predecessors.push_back(node->getPredecessor(j));
+			}
+			predecessors.push_back(std::move(node_predecessors));
 		}
 	}
 };
@@ -957,6 +1005,36 @@ void pickle_extra(std::ostream &s, const PyItem &item) {
 void unpickle_extra(std::istream &s, PyItem *item) {
     unpickle(s, &item->available);
 }
+
+constexpr uint8_t TRACK_PICKLE_EXTRA_VERSION = 1;
+
+void pickle_extra(std::ostream &s, const PyTrack &track) {
+    pickle(s, TRACK_PICKLE_EXTRA_VERSION);
+    pickle(s, track.predecessors);
+    pickle(s, track.successor_distances);
+    ::pickle(s, track.path_ignored);
+    ::pickle(s, track.path_invisible);
+    ::pickle(s, track.path_ai_ignore);
+    pickle(s, track.start_node);
+    const uint8_t rev = track.is_reverse ? 1 : 0;
+    pickle(s, rev);
+}
+void unpickle_extra(std::istream &s, PyTrack *track) {
+    uint8_t version = 0;
+    unpickle(s, &version);
+    if (!s || version != TRACK_PICKLE_EXTRA_VERSION)
+        throw py::value_error("Unsupported Track pickle version");
+    unpickle(s, &track->predecessors);
+    unpickle(s, &track->successor_distances);
+    ::unpickle(s, &track->path_ignored);
+    ::unpickle(s, &track->path_invisible);
+    ::unpickle(s, &track->path_ai_ignore);
+    unpickle(s, &track->start_node);
+    uint8_t rev = 0;
+    unpickle(s, &rev);
+    track->is_reverse = (rev != 0);
+}
+
 void pickle_extra(std::ostream &s, const PyWorldState &world) {
     for (const auto &item : world.items)
         if (item) pickle_extra(s, *item);

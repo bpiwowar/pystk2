@@ -87,6 +87,28 @@ void unpickle(std::istream & s, PySTKRaceConfig * o) {
     unpickle(s, &o->num_kart);
     unpickle(s, &o->step_size);
 }
+void pickle_extra(std::ostream & s, const PySTKRaceConfig & o) {
+    constexpr uint8_t version = 1;
+    pickle(s, version);
+    const uint8_t reverse = o.reverse ? 1 : 0;
+    const uint8_t overlay = o.overlay ? 1 : 0;
+    pickle(s, reverse);
+    pickle(s, o.num_cameras);
+    pickle(s, overlay);
+}
+void unpickle_extra(std::istream & s, PySTKRaceConfig * o) {
+    uint8_t version = 0;
+    unpickle(s, &version);
+    if (!s || version != 1)
+        throw pybind11::value_error("Unsupported RaceConfig pickle version");
+    uint8_t reverse = 0;
+    uint8_t overlay = 1;
+    unpickle(s, &reverse);
+    unpickle(s, &o->num_cameras);
+    unpickle(s, &overlay);
+    o->reverse = (reverse != 0);
+    o->overlay = (overlay != 0);
+}
 void pickle(std::ostream & s, const PySTKAction & o) {
     pickle(s, o.steering_angle);
     pickle(s, o.acceleration);
