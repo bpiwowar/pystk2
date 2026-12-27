@@ -588,10 +588,10 @@ struct PyPlayer {
 };
 
 struct PyTrack {
-	float length;
-	py::array_t<float> path_nodes;
-	py::array_t<float> path_width;
-	py::array_t<float> path_distance;
+	float length = 0.f;
+	py::array_t<float> path_nodes = py::array_t<float>(py::array::ShapeContainer({0, 2, 3}));
+	py::array_t<float> path_width = py::array_t<float>(py::array::ShapeContainer({0, 1}));
+	py::array_t<float> path_distance = py::array_t<float>(py::array::ShapeContainer({0, 2}));
 	std::vector<std::vector<int>> successors;
 	
 	static void define(py::object m) {
@@ -612,29 +612,36 @@ struct PyTrack {
 	}
 	
 	void update() {
-		const Track * t = Track::getCurrentTrack();
-		if (t) {
-			length = t->getTrackLength();
-		}
+		length = 0.f;
+		successors.clear();
 		const DriveGraph * g = DriveGraph::get();
-		if (g) {
-			path_nodes = py::array_t<float>(py::array::ShapeContainer({g->getNumNodes(), 2, 3}));
-			path_width = py::array_t<float>(py::array::ShapeContainer({g->getNumNodes(), 1}));
-			path_distance = py::array_t<float>(py::array::ShapeContainer({g->getNumNodes(), 2}));
-			for(int i=0; i<g->getNumNodes(); i++) {
-				DriveNode * node = g->getNode(i);
-				memcpy(path_nodes.mutable_data(i,0), node->getLowerCenter().m_floats, 3*sizeof(float));
-				memcpy(path_nodes.mutable_data(i,1), node->getUpperCenter().m_floats, 3*sizeof(float));
-				*path_width.mutable_data(i) = node->getPathWidth();
-				*path_distance.mutable_data(i,0) = node->getDistanceFromStart();
-				*path_distance.mutable_data(i,1) = node->getDistanceFromStart() + node->getNodeLength();
+		if (!g) {
+			path_nodes = py::array_t<float>(py::array::ShapeContainer({0, 2, 3}));
+			path_width = py::array_t<float>(py::array::ShapeContainer({0, 1}));
+			path_distance = py::array_t<float>(py::array::ShapeContainer({0, 2}));
+			return;
+		}
 
-				std::vector<int> node_successors;
-				for(int i = 0; i < node->getNumberOfSuccessors(); ++i) {
-					node_successors.push_back(node->getSuccessor(i));
-				}
-				successors.push_back(std::move(node_successors));
+		length = g->getLapLength();
+		const unsigned int num_nodes = g->getNumNodes();
+		path_nodes = py::array_t<float>(py::array::ShapeContainer({num_nodes, 2, 3}));
+		path_width = py::array_t<float>(py::array::ShapeContainer({num_nodes, 1}));
+		path_distance = py::array_t<float>(py::array::ShapeContainer({num_nodes, 2}));
+		successors.reserve(num_nodes);
+		for (unsigned int i = 0; i < num_nodes; i++) {
+			DriveNode * node = g->getNode(i);
+			memcpy(path_nodes.mutable_data(i, 0), node->getLowerCenter().m_floats, 3 * sizeof(float));
+			memcpy(path_nodes.mutable_data(i, 1), node->getUpperCenter().m_floats, 3 * sizeof(float));
+			*path_width.mutable_data(i) = node->getPathWidth();
+			*path_distance.mutable_data(i, 0) = node->getDistanceFromStart();
+			*path_distance.mutable_data(i, 1) = node->getDistanceFromStart() + node->getNodeLength();
+
+			std::vector<int> node_successors;
+			node_successors.reserve(node->getNumberOfSuccessors());
+			for (unsigned int j = 0; j < node->getNumberOfSuccessors(); ++j) {
+				node_successors.push_back(node->getSuccessor(j));
 			}
+			successors.push_back(std::move(node_successors));
 		}
 	}
 };
