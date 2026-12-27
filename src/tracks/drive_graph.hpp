@@ -67,8 +67,6 @@ private:
     // ------------------------------------------------------------------------
     void computeDistanceFromStart(unsigned int start_node, float distance);
     // ------------------------------------------------------------------------
-    unsigned int getStartNode() const;
-    // ------------------------------------------------------------------------
     virtual bool hasLapLine() const OVERRIDE;
     // ------------------------------------------------------------------------
     virtual void differentNodeColor(int n, video::SColor* c) const OVERRIDE;
@@ -117,6 +115,8 @@ public:
     // ------------------------------------------------------------------------
     /** Returns the length of the main driveline. */
     float getLapLength() const                         { return m_lap_length; }
+    // ------------------------------------------------------------------------
+    unsigned int getStartNode() const;
     // ------------------------------------------------------------------------
     bool isReverse() const                                { return m_reverse; }
 
